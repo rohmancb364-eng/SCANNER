@@ -1,124 +1,278 @@
 
-let scanner = null;
-let running = false;
-let lastText = "";
-let lastTime = 0;
+/* =====================================
+   QR CODE SYSTEM
+   QR CODE SCANNER
+===================================== */
 
-function tingTung() {
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) return;
+document.addEventListener("DOMContentLoaded", function () {
 
-    const ctx = new Audio();
-    [880, 1174.66].forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+    const startButton = document.getElementById("start-scan");
+    const stopButton = document.getElementById("stop-scan");
 
-        osc.frequency.value = freq;
-        osc.type = "sine";
+    const statusText = document.getElementById("scanner-status");
 
-        gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.17);
-        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.17 + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.17 + 0.22);
+    const emptyResult = document.getElementById("empty-result");
+    const scanResult = document.getElementById("scan-result");
 
-        osc.connect(gain);
-        gain.connect(ctx.destination);
+    const resultName = document.getElementById("result-name");
+    const resultClass = document.getElementById("result-class");
 
-        osc.start(ctx.currentTime + i * 0.17);
-        osc.stop(ctx.currentTime + i * 0.17 + 0.24);
-    });
+    const clearButton = document.getElementById("clear-result");
 
-    setTimeout(() => ctx.close(), 700);
-}
+    let scanner = null;
+    let isScanning = false;
+    let isProcessing = false;
 
-function scanSuccess(text) {
-    const now = Date.now();
 
-    if (text === lastText && now - lastTime < 2500) return;
+    // UPDATE STATUS
+    function updateStatus(message) {
+        statusText.textContent = message;
+    }
 
-    lastText = text;
-    lastTime = now;
 
-    try {
-        const data = JSON.parse(text);
+    // SUARA TING-TUNG
+    function playSuccessSound() {
 
-        if (
-            data.type !== "QR-CODE-SYSTEM" ||
-            data.version !== 1 ||
-            typeof data.name !== "string" ||
-            typeof data.class !== "string" ||
-            !data.name.trim() ||
-            !data.class.trim()
-        ) {
-            throw new Error("QR tidak valid");
+        try {
+            const AudioContext =
+                window.AudioContext || window.webkitAudioContext;
+
+            if (!AudioContext) return;
+
+            const audio = new AudioContext();
+
+            function playTone(frequency, startTime, duration) {
+
+                const oscillator = audio.createOscillator();
+                const gain = audio.createGain();
+
+                oscillator.type = "sine";
+                oscillator.frequency.value = frequency;
+
+                gain.gain.setValueAtTime(0.001, startTime);
+                gain.gain.exponentialRampToValueAtTime(
+                    0.2,
+                    startTime + 0.02
+                );
+
+                gain.gain.exponentialRampToValueAtTime(
+                    0.001,
+                    startTime + duration
+                );
+
+                oscillator.connect(gain);
+                gain.connect(audio.destination);
+
+                oscillator.start(startTime);
+                oscillator.stop(startTime + duration);
+            }
+
+            const now = audio.currentTime;
+
+            playTone(660, now, 0.15);
+            playTone(880, now + 0.18, 0.25);
+
+            setTimeout(() => audio.close(), 700);
+
+        } catch (error) {
+            console.log("Audio error:", error);
+        }
+    }
+
+
+    // TAMPILKAN DATA SISWA
+    function showStudent(data) {
+
+        resultName.textContent = data.name;
+        resultClass.textContent = data.class;
+
+        emptyResult.style.display = "none";
+        scanResult.style.display = "block";
+
+        playSuccessSound();
+    }
+
+
+    // PROSES QR CODE
+    function onScanSuccess(decodedText) {
+
+        if (isProcessing) return;
+
+        isProcessing = true;
+
+        let studentData;
+
+        try {
+
+            studentData = JSON.parse(decodedText);
+
+            if (
+                studentData.type !== "QR-CODE-SYSTEM" ||
+                studentData.version !== 1 ||
+                typeof studentData.name !== "string" ||
+                typeof studentData.class !== "string" ||
+                !studentData.name.trim() ||
+                !studentData.class.trim()
+            ) {
+                throw new Error("Format QR tidak valid.");
+            }
+
+            showStudent(studentData);
+
+            updateStatus("QR Code berhasil dipindai!");
+
+            // HENTIKAN KAMERA SETELAH BERHASIL
+            stopScanner();
+
+        } catch (error) {
+
+            updateStatus("QR Code tidak valid. Gunakan QR dari sistem ini.");
+
+            setTimeout(() => {
+                isProcessing = false;
+            }, 1500);
+
+        }
+    }
+
+
+    // MULAI KAMERA
+    async function startScanner() {
+
+        if (isScanning) return;
+
+        if (typeof Html5Qrcode === "undefined") {
+
+            updateStatus("ERROR: Library scanner tidak berhasil dimuat.");
+            return;
         }
 
-        document.getElementById("empty-result").classList.add("hidden");
-        document.getElementById("scan-result").classList.remove("hidden");
+        if (!window.isSecureContext) {
 
-        document.getElementById("result-name").textContent = data.name;
-        document.getElementById("result-class").textContent = data.class;
+            updateStatus("Gunakan HTTPS atau localhost untuk akses kamera.");
+            return;
+        }
 
-        tingTung();
-        showToast("QR berhasil dibaca!");
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
 
-    } catch {
-        showToast("QR tidak valid!");
-    }
-}
+            updateStatus("Browser tidak mendukung akses kamera.");
+            return;
+        }
 
-document.getElementById("start-scan").onclick = async function() {
-    if (typeof Html5Qrcode === "undefined") {
-        showToast("Library scanner belum tersedia.");
-        return;
-    }
-
-    if (running) return;
-
-    scanner = new Html5Qrcode("reader");
-
-    try {
-        await scanner.start(
-            { facingMode: "environment" },
-            { fps: 10, qrbox: { width: 230, height: 230 } },
-            scanSuccess,
-            () => {}
-        );
-
-        running = true;
-        document.getElementById("start-scan").disabled = true;
-        document.getElementById("stop-scan").disabled = false;
-        document.getElementById("scanner-status").textContent = "Kamera aktif.";
-
-    } catch (error) {
-        showToast("Kamera gagal diaktifkan. Periksa izin kamera.");
-        document.getElementById("scanner-status").textContent =
-            "Gunakan HTTPS atau localhost dan izinkan kamera.";
         try {
-            await scanner.clear();
-        } catch {}
-        scanner = null;
+
+            isProcessing = false;
+
+            updateStatus("Menghubungkan ke kamera...");
+
+            scanner = new Html5Qrcode("reader");
+
+            await scanner.start(
+                { facingMode: "environment" },
+                {
+                    fps: 10,
+                    qrbox: {
+                        width: 230,
+                        height: 230
+                    },
+                    aspectRatio: 1
+                },
+                onScanSuccess,
+                function () {
+                    // Tidak perlu menampilkan pesan
+                    // setiap frame ketika QR belum terbaca.
+                }
+            );
+
+            isScanning = true;
+
+            updateStatus("KAMERA AKTIF — Arahkan ke QR Code.");
+
+        } catch (error) {
+
+            console.error("Scanner error:", error);
+
+            const errorName = error.name || "";
+
+            if (errorName === "NotAllowedError" ||
+                errorName === "PermissionDeniedError") {
+
+                updateStatus("Izin kamera ditolak. Periksa izin browser.");
+
+            } else if (errorName === "NotFoundError" ||
+                       errorName === "DevicesNotFoundError") {
+
+                updateStatus("Kamera tidak ditemukan.");
+
+            } else if (errorName === "NotReadableError" ||
+                       errorName === "TrackStartError") {
+
+                updateStatus("Kamera sedang digunakan aplikasi lain.");
+
+            } else {
+
+                updateStatus("Kamera gagal dibuka: " + errorName);
+            }
+
+            scanner = null;
+            isScanning = false;
+        }
     }
-};
 
-document.getElementById("stop-scan").onclick = async function() {
-    if (!scanner || !running) return;
 
-    try {
-        await scanner.stop();
-        await scanner.clear();
-    } catch (error) {
-        console.error(error);
+    // HENTIKAN KAMERA
+    async function stopScanner() {
+
+        if (!scanner || !isScanning) return;
+
+        try {
+
+            await scanner.stop();
+
+            scanner.clear();
+
+            isScanning = false;
+            scanner = null;
+
+            updateStatus("Kamera berhasil dihentikan.");
+
+        } catch (error) {
+
+            console.error("Stop scanner error:", error);
+
+            isScanning = false;
+            scanner = null;
+
+            updateStatus("Kamera dihentikan.");
+        }
     }
 
-    running = false;
-    document.getElementById("start-scan").disabled = false;
-    document.getElementById("stop-scan").disabled = true;
-    document.getElementById("scanner-status").textContent = "Kamera dihentikan.";
-};
 
-document.getElementById("clear-result").onclick = function() {
-    document.getElementById("scan-result").classList.add("hidden");
-    document.getElementById("empty-result").classList.remove("hidden");
-    lastText = "";
-    showToast("Hasil dibersihkan.");
-};
+    // BERSIHKAN HASIL
+    function clearResult() {
+
+        resultName.textContent = "-";
+        resultClass.textContent = "-";
+
+        scanResult.style.display = "none";
+        emptyResult.style.display = "block";
+
+        isProcessing = false;
+
+        updateStatus(
+            isScanning
+                ? "KAMERA AKTIF — Arahkan ke QR Code."
+                : "Hasil pemindaian dibersihkan."
+        );
+    }
+
+
+    // EVENT BUTTON
+    startButton.addEventListener("click", startScanner);
+
+    stopButton.addEventListener("click", stopScanner);
+
+    clearButton.addEventListener("click", clearResult);
+
+});
