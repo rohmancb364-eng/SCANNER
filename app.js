@@ -1,40 +1,51 @@
 
-const pages = ["dashboard", "scanner", "generator"];
+/* =====================================
+   QR CODE SYSTEM
+   MAIN APPLICATION
+===================================== */
 
-const titles = {
-    dashboard: "Dashboard",
-    scanner: "QR Scanner",
-    generator: "QR Generator"
-};
+document.addEventListener("DOMContentLoaded", function () {
 
-function showPage(name) {
-    pages.forEach(page => {
-        document.getElementById(page + "-page")
-            .classList.toggle("active", page === name);
-    });
+    // ELEMENT WEBSITE
+    const startButton = document.getElementById("start-scan");
+    const stopButton = document.getElementById("stop-scan");
 
-    document.getElementById("page-title").textContent = titles[name];
-}
+    const generatorForm = document.getElementById("generator-form");
 
-document.querySelectorAll("[data-page]").forEach(button => {
-    button.onclick = () => showPage(button.dataset.page);
+    const statusText = document.getElementById("scanner-status");
+
+    // CEK ELEMENT
+    if (
+        !startButton ||
+        !stopButton ||
+        !generatorForm ||
+        !statusText
+    ) {
+        console.error("Beberapa elemen HTML tidak ditemukan.");
+        return;
+    }
+
+    // STATUS AWAL
+    statusText.textContent = "Sistem siap digunakan.";
+
+    // CEK LIBRARY QR SCANNER
+    if (typeof Html5Qrcode === "undefined") {
+        console.warn("Library QR Scanner belum dimuat.");
+    } else {
+        console.log("QR Scanner berhasil dimuat.");
+    }
+
+    // CEK LIBRARY QR GENERATOR
+    if (typeof QRCode === "undefined") {
+        console.warn("Library QR Generator belum dimuat.");
+    } else {
+        console.log("QR Generator berhasil dimuat.");
+    }
+
+    // LOG SISTEM
+    console.log("================================");
+    console.log("QR CODE SYSTEM");
+    console.log("Application Ready");
+    console.log("================================");
+
 });
-
-document.querySelectorAll("[data-go]").forEach(button => {
-    button.onclick = () => showPage(button.dataset.go);
-});
-
-let toastTimer;
-
-function showToast(message) {
-    const toast = document.getElementById("toast");
-
-    toast.textContent = message;
-    toast.style.display = "block";
-
-    clearTimeout(toastTimer);
-
-    toastTimer = setTimeout(() => {
-        toast.style.display = "none";
-    }, 2500);
-}
