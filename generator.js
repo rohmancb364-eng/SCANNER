@@ -1,49 +1,108 @@
 
-document.getElementById("generator-form").addEventListener("submit", function(e) {
-    e.preventDefault();
+/* =================================
+   QR CODE SYSTEM
+   QR CODE GENERATOR
+================================= */
 
-    const name = document.getElementById("student-name").value.trim();
-    const studentClass = document.getElementById("student-class").value.trim();
+document.addEventListener("DOMContentLoaded", function () {
 
-    if (!name || !studentClass) return;
+    const form = document.getElementById("generator-form");
+    const nameInput = document.getElementById("student-name");
+    const classInput = document.getElementById("student-class");
 
-    if (typeof QRCode === "undefined") {
-        showToast("Library QR belum tersedia.");
-        return;
-    }
+    const qrContainer = document.getElementById("qrcode");
+    const downloadButton = document.getElementById("download-qr");
 
-    const data = {
-        type: "QR-CODE-SYSTEM",
-        version: 1,
-        name: name,
-        class: studentClass
-    };
+    let generatedQR = false;
 
-    const qr = document.getElementById("qrcode");
-    qr.innerHTML = "";
+    // GENERATE QR CODE
+    form.addEventListener("submit", function (event) {
 
-    new QRCode(qr, {
-        text: JSON.stringify(data),
-        width: 220,
-        height: 220,
-        correctLevel: QRCode.CorrectLevel.H
+        event.preventDefault();
+
+        const studentName = nameInput.value.trim();
+        const studentClass = classInput.value.trim();
+
+        // VALIDASI INPUT
+        if (!studentName || !studentClass) {
+            alert("Nama dan kelas wajib diisi!");
+            return;
+        }
+
+        // CEK LIBRARY
+        if (typeof QRCode === "undefined") {
+            alert("Library QR Code belum berhasil dimuat. Periksa koneksi internet.");
+            return;
+        }
+
+        // DATA QR CODE
+        const studentData = {
+            type: "QR-CODE-SYSTEM",
+            version: 1,
+            name: studentName,
+            class: studentClass
+        };
+
+        const qrText = JSON.stringify(studentData);
+
+        // HAPUS QR LAMA
+        qrContainer.innerHTML = "";
+
+        // BUAT QR BARU
+        new QRCode(qrContainer, {
+            text: qrText,
+            width: 250,
+            height: 250,
+            colorDark: "#0f172a",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.H
+        });
+
+        generatedQR = true;
+
+        // TAMPILKAN TOMBOL DOWNLOAD
+        downloadButton.style.display = "block";
+
     });
 
-    document.getElementById("qr-name").textContent = name;
-    document.getElementById("qr-class").textContent = studentClass;
 
-    document.getElementById("qr-placeholder").classList.add("hidden");
-    document.getElementById("qr-output").classList.remove("hidden");
+    // DOWNLOAD QR CODE
+    downloadButton.addEventListener("click", function () {
 
-    showToast("QR Code berhasil dibuat!");
+        if (!generatedQR) {
+            alert("Buat QR Code terlebih dahulu!");
+            return;
+        }
 
-    document.getElementById("download-qr").onclick = function() {
-        const canvas = qr.querySelector("canvas");
-        const img = qr.querySelector("img");
+        const canvas = qrContainer.querySelector("canvas");
+        const image = qrContainer.querySelector("img");
 
-        const link = document.createElement("a");
-        link.href = canvas ? canvas.toDataURL("image/png") : img.src;
-        link.download = "QR-" + name.replace(/[^a-z0-9_-]/gi, "_") + ".png";
-        link.click();
-    };
+        let imageURL = "";
+
+        if (canvas) {
+            imageURL = canvas.toDataURL("image/png");
+        } else if (image && image.src) {
+            imageURL = image.src;
+        }
+
+        if (!imageURL) {
+            alert("QR Code belum siap diunduh!");
+            return;
+        }
+
+        const downloadLink = document.createElement("a");
+
+        const safeName = nameInput.value
+            .trim()
+            .replace(/[^a-z0-9]/gi, "_");
+
+        downloadLink.href = imageURL;
+        downloadLink.download = "QR_" + safeName + ".png";
+
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+
+    });
+
 });
